@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestionnaire de tâches</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>✅ Gestionnaire de tâches</h1>
+      <p>Flask · Jenkins · Docker · Docker Hub</p>
+    </header>
+
+    <section class="card">
+      <div class="add-form">
+        <input id="title" type="text" placeholder="Nouvelle tâche...">
+        <select id="priority">
+          <option value="basse">Basse</option>
+          <option value="moyenne" selected>Moyenne</option>
+          <option value="haute">Haute</option>
+        </select>
+        <button class="btn" onclick="addTask()">Ajouter</button>
+      </div>
+      <p class="error" id="error"></p>
+    </section>
+
+    <section class="stats">
+      <div class="stat"><strong id="s-total">0</strong><span>Total</span></div>
+      <div class="stat"><strong id="s-pending">0</strong><span>En cours</span></div>
+      <div class="stat"><strong id="s-done">0</strong><span>Terminées</span></div>
+    </section>
+
+    <section class="card">
+      <div class="progress-label">Progression : <strong id="s-percent">0</strong>%</div>
+      <div class="progress"><div class="bar" id="bar"></div></div>
+
+      <div class="filters">
+        <button class="filter active" data-filter="all" onclick="setFilter('all')">Toutes</button>
+        <button class="filter" data-filter="pending" onclick="setFilter('pending')">En cours</button>
+        <button class="filter" data-filter="done" onclick="setFilter('done')">Terminées</button>
+      </div>
+
+      <ul id="list"></ul>
+    </section>
+
+    <footer>Projet DevOps : pipeline CI/CD automatisé</footer>
+  </div>
+
+<script>
+const API = "/api/tasks";
+let tasks = [];
+let filter = "all";
+
+function escapeHtml(str) {
+  const d = document.createElement("div");
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+async function load() {
+  const res = await fetch(API);
+  const data = await res.json();
+  tasks = data.tasks;
+  renderStats(data.stats);
+  render();
+}
+
+function renderStats(s) {
+  document.getElementById("s-total").textContent = s.total;
+  document.getElementById("s-pending").textContent = s.pending;
+  document.getElementById("s-done").textContent = s.done;
+  document.getElementById("s-percent").textContent = s.percent;
+  document.getElementById("bar").style.width = s.percent + "%";
+}
+
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  const shown = tasks.filter(t =>
+    filter === "all" || (filter === "done" ? t.done : !t.done));
+
+  if (shown.length === 0) {
+    list.innerHTML = '<p class="empty">Aucune tâche à afficher 🎉</p>';
+    return;
+  }
+
+  shown.forEach(t => {
+    const li = document.createElement("li");
+    li.className = "task " + t.priority + (t.done ? " completed" : "");
+    li.innerHTML = `
+      <div class="task-info">
+        <span class="task-title">${escapeHtml(t.title)}</span>
+        <span class="tag ${t.priority}">${t.priority}</span>
+      </div>
+      <div class="actions">
+        <button class="btn-small ok" onclick="toggle(${t.id})">${t.done ? "↩" : "✔"}</button>
+        <button class="btn-small ko" onclick="del(${t.id})">🗑</button>
+      </div>`;
+    list.appendChild(li);
+  });
+}
+
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll(".filter").forEach(b =>
+    b.classList.toggle("active", b.dataset.filter === f));
+  render();
+}
+
+async function addTask() {
+  const input = document.getElementById("title");
+  const err = document.getElementById("error");
+  const res = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: input.value,
+      priority: document.getElementById("priority").value
+    })
+  });
+  if (!res.ok) {
+    err.textContent = (await res.json()).error;
+    return;
+  }
+  err.textContent = "";
+  input.value = "";
+  load();
+}
+
+async function toggle(id) {
+  await fetch(`${API}/${id}`, { method: "PUT" });
+  load();
+}
+
+async function del(id) {
+  await fetch(`${API}/${id}`, { method: "DELETE" });
+  load();
+}
+
+document.getElementById("title").addEventListener("keydown", e => {
+  if (e.key === "Enter") addTask();
+});
+
+load();
+</script>
+</body>
+</html>
